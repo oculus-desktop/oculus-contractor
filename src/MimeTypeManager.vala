@@ -18,8 +18,12 @@
 public class Contractor.MimeTypeManager : Object {
     private string[] values;
     private bool is_conditional = false;
+    private bool exact = false;
 
-    public MimeTypeManager (string[] mimetypes) throws Error {
+    /* With @exact, subtypes and prefixes do not count: a .docx is not offered what a .zip is */
+    public MimeTypeManager (string[] mimetypes, bool exact = false) throws Error {
+        this.exact = exact;
+
         if ("!" in mimetypes[0]) { // See if we have a conditional mimetype
             is_conditional = true;
             mimetypes[0] = mimetypes[0].replace ("!", ""); // remove the '!'
@@ -39,7 +43,7 @@ public class Contractor.MimeTypeManager : Object {
 
     private bool contains_mimetype (string mime_type) {
         foreach (string local_mime_type in values) {
-            if (compare (mime_type, local_mime_type)) {
+            if (exact ? ContentType.equals (mime_type, local_mime_type) : compare (mime_type, local_mime_type)) {
                 return true;
             }
         }

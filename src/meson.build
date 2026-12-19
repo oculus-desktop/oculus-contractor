@@ -8,6 +8,10 @@ files = files(
     'ContractSource.vala',
     'Contract.vala',
     'DBusService.vala',
+    'DocumentPortal.vala',
+    'ExecLine.vala',
+    'GrantedLaunch.vala',
+    'OutputFolder.vala',
     'FileEnumerator.vala',
     'FileService.vala',
     'GenericContract.vala',
@@ -30,6 +34,7 @@ executable(
     meson.project_name(),
     files,
     dependencies: dependencies,
+    c_args: '-D_GNU_SOURCE',
     install: true,
     install_dir: libexecdir
 )

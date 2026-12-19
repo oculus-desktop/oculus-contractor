@@ -41,6 +41,10 @@ namespace Contractor {
          * be applicable for this contract
          */
         public int64 max_file_size { get; private set; default = -1; }
+        /**
+         * the position among contracts that share a menu; equal ones sort by name
+         */
+        public int sort_order { get; private set; default = 0; }
 
         private MimeTypeManager mimetype_manager;
         /**
@@ -89,6 +93,23 @@ namespace Contractor {
         }
 
         public void launch_uris (string[] uris) throws Error {
+            var app_id = keyfile.get_flatpak_id ();
+            if (keyfile.get_grant () && app_id != "") {
+                File[] files = {};
+                foreach (unowned var uri in uris) {
+                    files += File.new_for_uri (uri);
+                }
+
+                GrantedLaunch.launch.begin (app_id, keyfile.get_exec (), keyfile.get_output_folder (), (owned) files, (obj, res) => {
+                    try {
+                        GrantedLaunch.launch.end (res);
+                    } catch (Error e) {
+                        warning ("Could not run contract %s: %s", id, e.message);
+                    }
+                });
+                return;
+            }
+
             var uri_list = String.array_to_list (uris);
             keyfile.get_app_info ().launch_uris (uri_list, null);
         }
@@ -127,7 +148,7 @@ namespace Contractor {
             name = keyfile.get_name ();
 
             string[] mimetypes = keyfile.get_mimetypes ();
-            mimetype_manager = new MimeTypeManager (mimetypes);
+            mimetype_manager = new MimeTypeManager (mimetypes, keyfile.get_exact_mime_type ());
         }
 
         /**
@@ -153,6 +174,7 @@ namespace Contractor {
             }
 
             submenu = keyfile.get_submenu ();
+            sort_order = keyfile.get_sort_order ();
         }
     }
 }

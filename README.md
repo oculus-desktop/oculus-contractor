@@ -42,6 +42,20 @@ Exec=gnome-disk-image-mounter %f
 
 `Submenu` is available from `list_all_contract_entries` and `get_contract_entries_by_mimelist_and_file_size`. The older methods still return a flat list without this field.
 
+## Contracts from Flatpak apps (Oculus Desktop)
+A Flatpak app ships contracts in `/app/share/contractor/`, named `<app-id>.<action>.contract`. Oculus Desktop's Flatpak
+exports them and rewrites `Exec` to run inside the app's sandbox.
+
+- `X-Oculus-Grant=true`: Contractor gives the app each selected file or folder, read only, and takes it back when the
+  app exits. Without it, `%F` goes through Flatpak's file forwarding, which grants until logout.
+  File choosers grant for longer than the launch, and an app cannot give that back itself. So that Contractor does, the
+  app prints `X-Oculus-Release=<document id>` on its standard output for each one.
+- `X-Oculus-OutputFolder=true` (with `X-Oculus-Grant`): the app is run once per file, with a new writable folder beside
+  it as the last argument, named as the file without its archive extension. The app gets no folder, and no last
+  argument, where one cannot be made.
+- `X-Oculus-ExactMimeType=true`: subtypes of the listed types do not match.
+- `X-Oculus-SortOrder=<n>`: order within a menu; equal numbers sort by name.
+
 Tips:
 - Use `pkexec` to ask for root permissions. Example: `Exec=pkexec chmod +x %U`
 

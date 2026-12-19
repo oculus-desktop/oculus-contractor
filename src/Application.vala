@@ -24,6 +24,7 @@ public class Contractor.Application {
 
     public void run () {
         main_loop = new MainLoop ();
+        GrantedLaunch.revoke_leftovers.begin ();
         init_service ();
         main_loop.run ();
     }

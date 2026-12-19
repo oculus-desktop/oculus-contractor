@@ -13,3 +13,15 @@ libexecdir = join_paths(prefix, get_option('libexecdir'))
 
 subdir('src')
 subdir('data')
+# Defined here: valac cannot compile sources from above the directory that builds them
+test('contracts', executable(
+    'contract-tests',
+    'tests/ContractTest.vala',
+    'tests/Contract.vala',
+    'src/ContractSorter.vala',
+    'src/ExecLine.vala',
+    'src/MimeTypeManager.vala',
+    'src/OutputFolder.vala',
+    'src/String.vala',
+    dependencies: [dependency('gee-0.8'), dependency('gio-2.0')]
+))

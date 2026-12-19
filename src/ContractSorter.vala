@@ -25,6 +25,10 @@ namespace Contractor.ContractSorter {
             return 1;
         }
 
+        if (a.sort_order != b.sort_order) {
+            return a.sort_order < b.sort_order ? -1 : 1;
+        }
+
         return strcmp (a.name.collate_key (), b.name.collate_key ());
     }
 }

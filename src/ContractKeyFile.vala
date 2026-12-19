@@ -27,6 +27,11 @@ public class Contractor.ContractKeyFile : Object {
     private const string SUBMENU_KEY = "Submenu";
     private const string EXEC_KEY = KeyFileDesktop.KEY_EXEC;
     private const string TRY_EXEC_KEY = KeyFileDesktop.KEY_TRY_EXEC;
+    private const string GRANT_KEY = "X-Oculus-Grant";
+    private const string OUTPUT_FOLDER_KEY = "X-Oculus-OutputFolder";
+    private const string EXACT_MIME_TYPE_KEY = "X-Oculus-ExactMimeType";
+    private const string SORT_ORDER_KEY = "X-Oculus-SortOrder";
+    private const string FLATPAK_KEY = "X-Flatpak";
 
     private const string[] SUPPORTED_GETTEXT_DOMAIN_KEYS = {
         "Gettext-Domain",
@@ -115,6 +120,47 @@ public class Contractor.ContractKeyFile : Object {
      */
     public string get_icon () throws Error {
         return keyfile.get_string (DESKTOP_GROUP, ICON_KEY);
+    }
+
+    public string get_exec () throws Error {
+        return keyfile.get_string (DESKTOP_GROUP, EXEC_KEY);
+    }
+
+    /* The Flatpak app that exported the contract (written by Flatpak), or "" */
+    public string get_flatpak_id () {
+        try {
+            return keyfile.get_string (DESKTOP_GROUP, FLATPAK_KEY);
+        } catch (KeyFileError e) {
+            return "";
+        }
+    }
+
+    public bool get_grant () {
+        return get_flag (GRANT_KEY);
+    }
+
+    public bool get_output_folder () {
+        return get_flag (OUTPUT_FOLDER_KEY);
+    }
+
+    public bool get_exact_mime_type () {
+        return get_flag (EXACT_MIME_TYPE_KEY);
+    }
+
+    public int get_sort_order () {
+        try {
+            return keyfile.get_integer (DESKTOP_GROUP, SORT_ORDER_KEY);
+        } catch (KeyFileError e) {
+            return 0;
+        }
+    }
+
+    private bool get_flag (string key) {
+        try {
+            return keyfile.get_boolean (DESKTOP_GROUP, key);
+        } catch (KeyFileError e) {
+            return false;
+        }
     }
 
     /**
