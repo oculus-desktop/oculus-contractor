@@ -55,6 +55,9 @@ exports them and rewrites `Exec` to run inside the app's sandbox.
   argument, where one cannot be made.
 - `X-Oculus-ExactMimeType=true`: subtypes of the listed types do not match.
 - `X-Oculus-SortOrder=<n>`: order within a menu; equal numbers sort by name.
+- `X-Oculus-Location=home`: offered only when every item is a local file inside the home folder (not the home folder
+  itself, nor the Trash). It applies to clients that ask with `get_contract_entries_for_uris`; the older methods do not
+  say where the items are, and offer the action regardless.
 
 Tips:
 - Use `pkexec` to ask for root permissions. Example: `Exec=pkexec chmod +x %U`

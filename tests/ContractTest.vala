@@ -121,6 +121,38 @@ private void sorting () {
         new Contractor.Contract ("A", 0), new Contractor.Contract ("B", 0)) < 0);
 }
 
+private void locations () {
+    var root = temporary ().get_path ();
+    var home = Path.build_filename (root, "var", "me");
+    DirUtils.create_with_parents (Path.build_filename (home, ".local", "share", "Trash"), 0700);
+    // The home folder reached by another name, as /home is for /var/home
+    FileUtils.symlink (Path.build_filename (root, "var"), Path.build_filename (root, "home"));
+    var other = Path.build_filename (root, "home", "me");
+
+    var inside = "file://" + home + "/a%20b.txt";
+    var linked = "file://" + other + "/doc";
+    var cases = new HashTable<string, bool> (str_hash, str_equal);
+    cases[inside] = true;
+    cases[linked] = true;
+    cases["file://" + home] = false;
+    cases["file://" + home + "-else/x"] = false;
+    cases["file:///etc/passwd"] = false;
+    cases["file://" + home + "/.local/share/Trash/files/x"] = false;
+    cases["trash:///x"] = false;
+    cases["smb://server/share/x"] = false;
+    cases.foreach ((uri, expected) => {
+        if (Contractor.LocationMatcher.accepts ("home", { uri }, home) != expected) {
+            error ("%s should give %s", uri, expected.to_string ());
+        }
+    });
+
+    assert (Contractor.LocationMatcher.accepts ("home", { inside, linked }, home));
+    assert (!Contractor.LocationMatcher.accepts ("home", { inside, "file:///etc/passwd" }, home));
+    assert (!Contractor.LocationMatcher.accepts ("home", {}, home));
+    assert (Contractor.LocationMatcher.accepts ("", { "trash:///x" }, home));
+    assert (!Contractor.LocationMatcher.accepts ("somewhere-new", { inside }, home));
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/output-folder/names", folder_names);
@@ -129,5 +161,6 @@ int main (string[] args) {
     Test.add_func ("/mime-types", mime_types);
     Test.add_func ("/released-documents", released_documents);
     Test.add_func ("/sorting", sorting);
+    Test.add_func ("/locations", locations);
     return Test.run ();
 }

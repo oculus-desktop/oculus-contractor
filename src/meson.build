@@ -11,6 +11,7 @@ files = files(
     'DocumentPortal.vala',
     'ExecLine.vala',
     'GrantedLaunch.vala',
+    'LocationMatcher.vala',
     'OutputFolder.vala',
     'FileEnumerator.vala',
     'FileService.vala',

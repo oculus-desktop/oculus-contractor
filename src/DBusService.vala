@@ -131,6 +131,24 @@ namespace Contractor {
             return convert_to_generic_contracts (contracts);
         }
 
+        /**
+         * As get_contract_entries_by_mimelist_and_file_size, but also leaving out actions that do not apply where the
+         * items are (X-Oculus-Location). A client that can, should ask this way.
+         *
+         * @param uris the items the actions would run on
+         */
+        public ContractMenuEntry[] get_contract_entries_for_uris (string[] uris, string[] mime_types, int64 file_size) throws Error {
+            var all_contracts = contract_source.get_contracts ();
+            var contracts = new Gee.LinkedList<Contract> ();
+            foreach (var contract in ContractMatcher.get_contracts_for_types_and_file_size (mime_types, file_size, all_contracts)) {
+                if (contract.supports_location (uris)) {
+                    contracts.add (contract);
+                }
+            }
+
+            return convert_to_contract_menu_entries (contracts);
+        }
+
         public void execute_with_uri (string id, string uri) throws Error {
             string[] uris = { uri };
             execute_with_uri_list (id, uris);

@@ -20,8 +20,10 @@ test('contracts', executable(
     'tests/Contract.vala',
     'src/ContractSorter.vala',
     'src/ExecLine.vala',
+    'src/LocationMatcher.vala',
     'src/MimeTypeManager.vala',
     'src/OutputFolder.vala',
     'src/String.vala',
-    dependencies: [dependency('gee-0.8'), dependency('gio-2.0')]
+    dependencies: [dependency('gee-0.8'), dependency('gio-2.0'), meson.get_compiler('vala').find_library('posix')],
+    c_args: '-D_GNU_SOURCE'
 ))

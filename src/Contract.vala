@@ -80,6 +80,10 @@ namespace Contractor {
             return mimetype_manager.is_type_supported (mime_type);
         }
 
+        public bool supports_location (string[] uris) {
+            return LocationMatcher.accepts (keyfile.get_location (), uris, Environment.get_home_dir ());
+        }
+
         /**
          * returns true if the file size is supported by this contract; false
          * otherwise

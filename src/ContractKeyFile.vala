@@ -31,6 +31,7 @@ public class Contractor.ContractKeyFile : Object {
     private const string OUTPUT_FOLDER_KEY = "X-Oculus-OutputFolder";
     private const string EXACT_MIME_TYPE_KEY = "X-Oculus-ExactMimeType";
     private const string SORT_ORDER_KEY = "X-Oculus-SortOrder";
+    private const string LOCATION_KEY = "X-Oculus-Location";
     private const string FLATPAK_KEY = "X-Flatpak";
 
     private const string[] SUPPORTED_GETTEXT_DOMAIN_KEYS = {
@@ -145,6 +146,15 @@ public class Contractor.ContractKeyFile : Object {
 
     public bool get_exact_mime_type () {
         return get_flag (EXACT_MIME_TYPE_KEY);
+    }
+
+    /* Where the items have to be, or "" for anywhere */
+    public string get_location () {
+        try {
+            return keyfile.get_string (DESKTOP_GROUP, LOCATION_KEY);
+        } catch (KeyFileError e) {
+            return "";
+        }
     }
 
     public int get_sort_order () {
