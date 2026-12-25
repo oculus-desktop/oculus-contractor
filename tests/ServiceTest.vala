@@ -149,6 +149,20 @@ private void queries () {
     }
 }
 
+// A second contract of one ID is turned away, so it is not said to have been loaded
+private void duplicates () {
+    var log = new StringBuilder ();
+    Log.set_default_handler ((domain, level, message) => log.append (message + "\n"));
+    new Contractor.ContractSource ();
+    Log.set_default_handler (Log.default_handler);
+
+    var user = Path.build_filename (root, "home", "data", "contractor", "mail.contract");
+    var system = Path.build_filename (root, "system", "contractor", "mail.contract");
+    assert ("A contract with ID 'mail' exists already" in log.str);
+    assert ("'%s' loaded successfully".printf (user) in log.str);
+    assert (!("'%s' loaded successfully".printf (system) in log.str));
+}
+
 private void plain_launch () {
     var log = Path.build_filename (root, "mail.log");
     try {
@@ -296,6 +310,7 @@ public int main (string[] args) {
     wait_for (() => owned_name);
 
     Test.add_func ("/service/queries", queries);
+    Test.add_func ("/service/duplicates", duplicates);
     Test.add_func ("/service/plain-launch", plain_launch);
     Test.add_func ("/service/reload", reload);
     Test.add_func ("/launch/granted", granted_launch);

@@ -61,19 +61,20 @@ public class Contractor.ContractSource : Object {
     private void load_contract (File file) {
         try {
             var contract = new Contract (file);
-            add_contract (contract);
-            message ("Contract file '%s' loaded successfully.", file.get_path ());
+            if (add_contract (contract)) {
+                message ("Contract file '%s' loaded successfully.", file.get_path ());
+            }
         } catch (Error err) {
             warning ("Could not load contract at '%s': %s", file.get_path (), err.message);
         }
     }
 
-    private void add_contract (Contract contract) {
+    private bool add_contract (Contract contract) {
         string contract_id = contract.id;
 
         if (contracts.has_key (contract_id)) {
             warning ("A contract with ID '%s' exists already. Not adding another one.", contract_id);
-            return;
+            return false;
         }
 
         contracts.set (contract_id, contract);
@@ -81,6 +82,7 @@ public class Contractor.ContractSource : Object {
 
         // Sort contracts here so that clients don't have to sort them again
         sorted_contracts.sort (ContractSorter.compare_func);
+        return true;
     }
 
     private void clear_loaded_contracts () {
