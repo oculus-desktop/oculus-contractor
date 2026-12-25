@@ -146,11 +146,11 @@ private void locations () {
         }
     });
 
-    assert (Contractor.LocationMatcher.accepts ("home", { inside, linked }, home));
-    assert (!Contractor.LocationMatcher.accepts ("home", { inside, "file:///etc/passwd" }, home));
-    assert (!Contractor.LocationMatcher.accepts ("home", {}, home));
-    assert (Contractor.LocationMatcher.accepts ("", { "trash:///x" }, home));
-    assert (!Contractor.LocationMatcher.accepts ("somewhere-new", { inside }, home));
+    assert_true (Contractor.LocationMatcher.accepts ("home", { inside, linked }, home));
+    assert_false (Contractor.LocationMatcher.accepts ("home", { inside, "file:///etc/passwd" }, home));
+    assert_false (Contractor.LocationMatcher.accepts ("home", {}, home));
+    assert_true (Contractor.LocationMatcher.accepts ("", { "trash:///x" }, home));
+    assert_false (Contractor.LocationMatcher.accepts ("somewhere-new", { inside }, home));
 }
 
 int main (string[] args) {

@@ -7,6 +7,9 @@
 /* The contractor service over contract files in a temporary data folder, and granted launches of a fake Flatpak app
  * through a fake document portal. */
 
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 private string root;
 private string bin;
 
@@ -88,7 +91,7 @@ private string contract (string name, string mime_types, string exec, string ext
 private void wait_for (owned SourceFunc done) {
     var until = get_monotonic_time () + 5 * TimeSpan.SECOND;
     while (!done ()) {
-        assert (get_monotonic_time () < until);
+        assert_cmpint64 (get_monotonic_time (), CompareOperator.LT, until);
         if (!MainContext.default ().iteration (false)) {
             Thread.usleep (1000);
         }
@@ -107,29 +110,32 @@ private void queries () {
     try {
         var service = new Contractor.DBusService ();
         // Ordered by X-Oculus-SortOrder, then by name; broken files and other files are left out
-        assert (ids (service.list_all_contracts ()) == "mail,copy,small,system");
+        assert_cmpstr (ids (service.list_all_contracts ()), CompareOperator.EQ, "mail,copy,small,system");
 
-        assert (ids (service.get_contracts_by_mime ("text/plain")) == "mail,copy,small");
-        assert (ids (service.get_contracts_by_mime ("image/png")) == "mail,system");
+        assert_cmpstr (ids (service.get_contracts_by_mime ("text/plain")), CompareOperator.EQ, "mail,copy,small");
+        assert_cmpstr (ids (service.get_contracts_by_mime ("image/png")), CompareOperator.EQ, "mail,system");
         // Every type has to be taken
-        assert (ids (service.get_contracts_by_mimelist ({ "text/plain", "image/png" })) == "mail");
-        assert (ids (service.get_contracts_by_file_size (100)) == "small");
-        assert (ids (service.get_contracts_by_mime_and_file_size ("text/plain", 100)) == "small");
-        assert (ids (service.get_contracts_by_mimelist_and_file_size ({ "text/plain" }, 5000)) == "");
+        assert_cmpstr (ids (service.get_contracts_by_mimelist ({ "text/plain", "image/png" })), CompareOperator.EQ, "mail");
+        assert_cmpstr (ids (service.get_contracts_by_file_size (100)), CompareOperator.EQ, "small");
+        assert_cmpstr (ids (service.get_contracts_by_mime_and_file_size ("text/plain", 100)), CompareOperator.EQ, "small");
+        assert_cmpstr (ids (service.get_contracts_by_mimelist_and_file_size ({ "text/plain" }, 5000)), CompareOperator.EQ, "");
 
         var entries = service.get_contract_entries_by_mimelist_and_file_size ({ "text/plain" }, -1);
-        assert (entries.length == 3);
-        assert (entries[1].id == "copy" && entries[1].submenu == "Files");
-        assert (entries[1].description == "Copy it" && entries[1].icon == "document-send");
-        assert (service.list_all_contract_entries ().length == 4);
+        assert_cmpint (entries.length, CompareOperator.EQ, 3);
+        assert_cmpstr (entries[1].id, CompareOperator.EQ, "copy");
+        assert_cmpstr (entries[1].submenu, CompareOperator.EQ, "Files");
+        assert_cmpstr (entries[1].description, CompareOperator.EQ, "Copy it");
+        assert_cmpstr (entries[1].icon, CompareOperator.EQ, "document-send");
+        assert_cmpint (service.list_all_contract_entries ().length, CompareOperator.EQ, 4);
 
         // Only in the home folder
         var home = File.new_for_path (Environment.get_home_dir ()).get_child ("a.txt").get_uri ();
         var inside = service.get_contract_entries_for_uris ({ home }, { "text/plain" }, -1);
-        assert (inside.length == 3);
+        assert_cmpint (inside.length, CompareOperator.EQ, 3);
         var outside = service.get_contract_entries_for_uris ({ "file:///usr/a.txt" }, { "text/plain" }, -1);
-        assert (outside.length == 2);
-        assert (outside[0].id != "copy" && outside[1].id != "copy");
+        assert_cmpint (outside.length, CompareOperator.EQ, 2);
+        assert_cmpstr (outside[0].id, CompareOperator.NE, "copy");
+        assert_cmpstr (outside[1].id, CompareOperator.NE, "copy");
     } catch (Error e) {
         error (e.message);
     }
@@ -139,13 +145,13 @@ private void queries () {
         service.get_contracts_by_mime ("  ");
         assert_not_reached ();
     } catch (Error e) {
-        assert (e is Contractor.ContractorError.NO_MIMETYPES_GIVEN);
+        assert_true (e is Contractor.ContractorError.NO_MIMETYPES_GIVEN);
     }
     try {
         service.execute_with_uri ("no-such", "file:///tmp/a");
         assert_not_reached ();
     } catch (Error e) {
-        assert (e is IOError.NOT_FOUND);
+        assert_true (e is IOError.NOT_FOUND);
     }
 }
 
@@ -158,9 +164,9 @@ private void duplicates () {
 
     var user = Path.build_filename (root, "home", "data", "contractor", "mail.contract");
     var system = Path.build_filename (root, "system", "contractor", "mail.contract");
-    assert ("A contract with ID 'mail' exists already" in log.str);
-    assert ("'%s' loaded successfully".printf (user) in log.str);
-    assert (!("'%s' loaded successfully".printf (system) in log.str));
+    assert_true ("A contract with ID 'mail' exists already" in log.str);
+    assert_true ("'%s' loaded successfully".printf (user) in log.str);
+    assert_false ("'%s' loaded successfully".printf (system) in log.str);
 }
 
 private void plain_launch () {
@@ -172,7 +178,7 @@ private void plain_launch () {
         error (e.message);
     }
     wait_for (() => slurp (log).has_suffix ("\n"));
-    assert (slurp (log) == "/usr/one.txt|/usr/two words.txt|\n");
+    assert_cmpstr (slurp (log), CompareOperator.EQ, "/usr/one.txt|/usr/two words.txt|\n");
 }
 
 private void reload () {
@@ -182,12 +188,12 @@ private void reload () {
     var path = Path.build_filename (Environment.get_user_data_dir (), "contractor", "new.contract");
     put (path, contract ("Zip", "text/plain", "true %F"));
     wait_for (() => changes > 0);
-    assert ("new" in ids (service.list_all_contracts ()));
+    assert_true ("new" in ids (service.list_all_contracts ()));
 
     changes = 0;
     FileUtils.unlink (path);
     wait_for (() => changes > 0);
-    assert (!("new" in ids (service.list_all_contracts ())));
+    assert_false ("new" in ids (service.list_all_contracts ()));
 }
 
 private void granted_launch () {
@@ -212,13 +218,13 @@ private void granted_launch () {
     wait_for (() => finished);
 
     // The app saw the exported path, not the real one
-    assert (slurp (log) == "--open %s/doc1/a.txt\n".printf (portal.mount));
-    assert (portal.calls[0] == "add doc1 org.example.App flags=0 read");
-    assert ("withdraw chosen org.example.App\n" in portal.log ());
-    assert (!("withdraw had-before" in portal.log ()));
-    assert ("delete doc1\n" in portal.log ());
+    assert_cmpstr (slurp (log), CompareOperator.EQ, "--open %s/doc1/a.txt\n".printf (portal.mount));
+    assert_cmpstr (portal.calls[0], CompareOperator.EQ, "add doc1 org.example.App flags=0 read");
+    assert_true ("withdraw chosen org.example.App\n" in portal.log ());
+    assert_false ("withdraw had-before" in portal.log ());
+    assert_true ("delete doc1\n" in portal.log ());
     var journal = Dir.open (Path.build_filename (Environment.get_user_runtime_dir (), "contractor-grants"));
-    assert (journal.read_name () == null);
+    assert_null (journal.read_name ());
 }
 
 private void output_folder_launch () {
@@ -241,9 +247,9 @@ private void output_folder_launch () {
         });
     wait_for (() => finished);
 
-    assert (FileUtils.test (Path.build_filename (folder, "inside"), FileTest.EXISTS));
+    assert_true (FileUtils.test (Path.build_filename (folder, "inside"), FileTest.EXISTS));
     // The folder is granted writable, as a directory
-    assert ("flags=8 read+write\n" in portal.log ());
+    assert_true ("flags=8 read+write\n" in portal.log ());
 }
 
 private void leftovers () {
@@ -254,10 +260,10 @@ private void leftovers () {
     var finished = false;
     Contractor.GrantedLaunch.revoke_leftovers.begin (() => finished = true);
     wait_for (() => finished);
-    assert ("delete old-export\n" in portal.log ());
-    assert ("withdraw old-chosen org.example.App\n" in portal.log ());
-    assert (!FileUtils.test (Path.build_filename (journal, "old-export"), FileTest.EXISTS));
-    assert (!FileUtils.test (Path.build_filename (journal, "old-chosen"), FileTest.EXISTS));
+    assert_true ("delete old-export\n" in portal.log ());
+    assert_true ("withdraw old-chosen org.example.App\n" in portal.log ());
+    assert_false (FileUtils.test (Path.build_filename (journal, "old-export"), FileTest.EXISTS));
+    assert_false (FileUtils.test (Path.build_filename (journal, "old-chosen"), FileTest.EXISTS));
 }
 
 public int main (string[] args) {
