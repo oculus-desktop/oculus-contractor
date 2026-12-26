@@ -5,7 +5,7 @@
  */
 
 /* The contractor service over contract files in a temporary data folder, and granted launches of a fake Flatpak app
- * through a fake document portal. */
+ * through a fake document portal, on a bus of the test's own. Every case starts with fresh files and a new portal. */
 
 [CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
 extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
@@ -57,6 +57,25 @@ public class FakePortal : Object {
 }
 
 private FakePortal portal;
+private DBusConnection connection;
+/* Kept for the whole process and only stopped: disposing of a TestDBus waits half a minute for the shared connections */
+private TestDBus bus;
+
+/* rm -rf that removes a link rather than following it */
+private void remove_tree (File file) {
+    try {
+        if (file.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) == FileType.DIRECTORY) {
+            var children = file.enumerate_children ("standard::name", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+            FileInfo? info;
+            while ((info = children.next_file ()) != null) {
+                remove_tree (file.get_child (info.get_name ()));
+            }
+        }
+        file.delete ();
+    } catch (Error e) {
+        error (e.message);
+    }
+}
 
 private void put (string path, string contents) {
     try {
@@ -197,9 +216,7 @@ private void reload () {
 }
 
 private void granted_launch () {
-    portal.calls = new GenericArray<string> ();
     var log = Path.build_filename (root, "app.log");
-    FileUtils.unlink (log);
     // The fake app notes what it was given, gives back one document it chose and one it had before
     script ("fake-app", "echo \"$@\" > '%s'\necho X-Oculus-Release=chosen\necho X-Oculus-Release=had-before".printf (log));
     var file = Path.build_filename (root, "files", "a.txt");
@@ -228,7 +245,6 @@ private void granted_launch () {
 }
 
 private void output_folder_launch () {
-    portal.calls = new GenericArray<string> ();
     var file = Path.build_filename (root, "archives", "photos.zip");
     put (file, "z");
     // Writes into the folder it was given, which is the last argument
@@ -253,7 +269,6 @@ private void output_folder_launch () {
 }
 
 private void leftovers () {
-    portal.calls = new GenericArray<string> ();
     var journal = Path.build_filename (Environment.get_user_runtime_dir (), "contractor-grants");
     put (Path.build_filename (journal, "old-export"), "");
     put (Path.build_filename (journal, "old-chosen"), "org.example.App");
@@ -266,7 +281,80 @@ private void leftovers () {
     assert_false (FileUtils.test (Path.build_filename (journal, "old-chosen"), FileTest.EXISTS));
 }
 
+/* The contract files, the fake mailer and the portal's name, made again for every case */
+private class ServiceCase {
+    private TestFunc body;
+    private uint object_id;
+    private uint name_id;
+
+    public ServiceCase (owned TestFunc body) {
+        this.body = (owned) body;
+    }
+
+    public void set_up (void* fixture) {
+        DirUtils.create_with_parents (Path.build_filename (root, "home"), 0700);
+        DirUtils.create_with_parents (bin, 0700);
+
+        script ("mailer", "printf '%%s|' \"$@\" > '%s/mail.log'; echo >> '%s/mail.log'".printf (root, root));
+        var user = Path.build_filename (root, "home", "data", "contractor");
+        var system = Path.build_filename (root, "system", "contractor");
+        put (user + "/mail.contract",
+             contract ("Mail", "text/plain;image/png;", "mailer %F", "X-Oculus-SortOrder=-1\n"));
+        put (user + "/copy.contract",
+             contract ("Copy", "text/plain;", "true %F", "Submenu=Files\nX-Oculus-Location=home\n"));
+        put (user + "/small.contract", contract ("Shrink", "text/plain;", "true %F", "MaxFileSize=1000\n"));
+        put (user + "/empty.contract", contract ("", "text/plain;", "true"));
+        put (user + "/noexec.contract", "[Contractor Entry]\nName=Broken\nMimeType=text/plain;\n");
+        put (user + "/notes.txt", contract ("Not a contract", "text/plain;", "true"));
+        // The person's own comes first: the system's one of the same name is not added
+        put (system + "/mail.contract", contract ("Other Mail", "text/plain;", "false"));
+        put (system + "/system.contract", contract ("Zoom", "image/png;", "true %F"));
+
+        portal = new FakePortal ();
+        portal.mount = Path.build_filename (root, "mount");
+        try {
+            object_id = connection.register_object ("/org/freedesktop/portal/documents", portal);
+        } catch (IOError e) {
+            error (e.message);
+        }
+        var owned_name = false;
+        name_id = Bus.own_name_on_connection (connection, "org.freedesktop.portal.Documents",
+                                              BusNameOwnerFlags.NONE, () => owned_name = true,
+                                              () => error ("the name was lost"));
+        wait_for (() => owned_name);
+    }
+
+    public void run (void* fixture) {
+        body ();
+    }
+
+    public void tear_down (void* fixture) {
+        Bus.unown_name (name_id);
+        connection.unregister_object (object_id);
+        // Let what the case started finish with the files before they go
+        while (MainContext.default ().iteration (false)) {
+        }
+        remove_tree (File.new_for_path (root));
+    }
+}
+
+private GenericArray<ServiceCase> cases;
+
+private void add (TestSuite suite, string name, owned TestFunc body) {
+    var service_case = new ServiceCase ((owned) body);
+    cases.add (service_case);
+    suite.add (new TestCase (name, service_case.set_up, service_case.run, service_case.tear_down));
+}
+
 public int main (string[] args) {
+    if (Environment.find_program_in_path ("dbus-daemon") == null) {
+        return 77;
+    }
+    // Before the variables below: it unsets XDG_RUNTIME_DIR
+    bus = new TestDBus (TestDBusFlags.NONE);
+    bus.up ();
+    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", bus.get_bus_address (), true);
+
     try {
         root = DirUtils.make_tmp ("contractor-test-XXXXXX");
     } catch (FileError e) {
@@ -282,45 +370,30 @@ public int main (string[] args) {
 
     Test.init (ref args);
     Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
-    if (Environment.get_variable ("DBUS_SESSION_BUS_ADDRESS") == null) {
-        return 77;
-    }
-    DirUtils.create_with_parents (Path.build_filename (root, "home"), 0700);
     Contractor.Translations.init ();
 
-    script ("mailer", "printf '%%s|' \"$@\" > '%s/mail.log'; echo >> '%s/mail.log'".printf (root, root));
-    var user = Path.build_filename (root, "home", "data", "contractor");
-    var system = Path.build_filename (root, "system", "contractor");
-    put (user + "/mail.contract", contract ("Mail", "text/plain;image/png;", "mailer %F", "X-Oculus-SortOrder=-1\n"));
-    put (user + "/copy.contract",
-           contract ("Copy", "text/plain;", "true %F", "Submenu=Files\nX-Oculus-Location=home\n"));
-    put (user + "/small.contract", contract ("Shrink", "text/plain;", "true %F", "MaxFileSize=1000\n"));
-    put (user + "/empty.contract", contract ("", "text/plain;", "true"));
-    put (user + "/noexec.contract", "[Contractor Entry]\nName=Broken\nMimeType=text/plain;\n");
-    put (user + "/notes.txt", contract ("Not a contract", "text/plain;", "true"));
-    // The person's own comes first: the system's one of the same name is not added
-    put (system + "/mail.contract", contract ("Other Mail", "text/plain;", "false"));
-    put (system + "/system.contract", contract ("Zoom", "image/png;", "true %F"));
-
-    portal = new FakePortal ();
-    portal.mount = Path.build_filename (root, "mount");
     try {
-        var connection = Bus.get_sync (BusType.SESSION);
-        connection.register_object ("/org/freedesktop/portal/documents", portal);
-    } catch (Error e) {
+        connection = Bus.get_sync (BusType.SESSION);
+    } catch (IOError e) {
         error (e.message);
     }
-    var owned_name = false;
-    Bus.own_name (BusType.SESSION, "org.freedesktop.portal.Documents", BusNameOwnerFlags.NONE, null,
-                  () => owned_name = true, () => error ("the name was lost"));
-    wait_for (() => owned_name);
+    // The bus is stopped below while the connection is still held
+    connection.exit_on_close = false;
 
-    Test.add_func ("/service/queries", queries);
-    Test.add_func ("/service/duplicates", duplicates);
-    Test.add_func ("/service/plain-launch", plain_launch);
-    Test.add_func ("/service/reload", reload);
-    Test.add_func ("/launch/granted", granted_launch);
-    Test.add_func ("/launch/output-folder", output_folder_launch);
-    Test.add_func ("/launch/leftovers", leftovers);
-    return Test.run ();
+    cases = new GenericArray<ServiceCase> ();
+    var service = new TestSuite ("service");
+    add (service, "queries", queries);
+    add (service, "duplicates", duplicates);
+    add (service, "plain-launch", plain_launch);
+    add (service, "reload", reload);
+    TestSuite.get_root ().add_suite ((owned) service);
+    var launch = new TestSuite ("launch");
+    add (launch, "granted", granted_launch);
+    add (launch, "output-folder", output_folder_launch);
+    add (launch, "leftovers", leftovers);
+    TestSuite.get_root ().add_suite ((owned) launch);
+
+    var result = Test.run ();
+    bus.stop ();
+    return result;
 }

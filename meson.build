@@ -28,7 +28,7 @@ test('contracts', executable(
     c_args: '-D_GNU_SOURCE'
 ))
 
-# The service itself and its launches, against a fake document portal. Each run gets a bus of its own.
+# The service itself and its launches, against a fake document portal on a bus of the test's own
 service_tests = executable(
     'service-tests',
     'tests/ServiceTest.vala',
@@ -60,7 +60,4 @@ service_tests = executable(
     c_args: '-D_GNU_SOURCE',
     build_by_default: false,
 )
-dbus_run_session = find_program('dbus-run-session', required: false)
-if dbus_run_session.found()
-    test('service', dbus_run_session, args: ['--', service_tests], timeout: 60)
-endif
+test('service', service_tests, timeout: 60)

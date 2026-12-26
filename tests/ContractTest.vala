@@ -30,6 +30,46 @@ private void folder_names () {
     }
 }
 
+/* rm -rf that removes a link rather than following it */
+private void remove_tree (File file) {
+    try {
+        if (file.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) == FileType.DIRECTORY) {
+            var children = file.enumerate_children ("standard::name", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+            FileInfo? info;
+            while ((info = children.next_file ()) != null) {
+                remove_tree (file.get_child (info.get_name ()));
+            }
+        }
+        file.delete ();
+    } catch (Error e) {
+        error (e.message);
+    }
+}
+
+private delegate void FolderTest (File folder);
+
+/* A case that works in a temporary folder of its own */
+private class FolderCase {
+    private FolderTest body;
+    private File folder;
+
+    public FolderCase (FolderTest body) {
+        this.body = body;
+    }
+
+    public void set_up (void* fixture) {
+        folder = temporary ();
+    }
+
+    public void run (void* fixture) {
+        body (folder);
+    }
+
+    public void tear_down (void* fixture) {
+        remove_tree (folder);
+    }
+}
+
 private File temporary () {
     try {
         return File.new_for_path (DirUtils.make_tmp ("contractor-test-XXXXXX"));
@@ -38,9 +78,8 @@ private File temporary () {
     }
 }
 
-private void output_folders () {
+private void output_folders (File parent) {
     try {
-        var parent = temporary ();
 
         var first = Contractor.OutputFolder.create (parent, "photos");
         var second = Contractor.OutputFolder.create (parent, "photos");
@@ -121,8 +160,8 @@ private void sorting () {
         new Contractor.Contract ("A", 0), new Contractor.Contract ("B", 0)) < 0);
 }
 
-private void locations () {
-    var root = temporary ().get_path ();
+private void locations (File parent) {
+    var root = parent.get_path ();
     var home = Path.build_filename (root, "var", "me");
     DirUtils.create_with_parents (Path.build_filename (home, ".local", "share", "Trash"), 0700);
     // The home folder reached by another name, as /home is for /var/home
@@ -156,11 +195,15 @@ private void locations () {
 int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/output-folder/names", folder_names);
-    Test.add_func ("/output-folder/create-and-finish", output_folders);
+    var create = new FolderCase (output_folders);
+    var output_suite = new TestSuite ("output-folder");
+    output_suite.add (new TestCase ("create-and-finish", create.set_up, create.run, create.tear_down));
+    TestSuite.get_root ().add_suite ((owned) output_suite);
     Test.add_func ("/exec-line", exec_lines);
     Test.add_func ("/mime-types", mime_types);
     Test.add_func ("/released-documents", released_documents);
     Test.add_func ("/sorting", sorting);
-    Test.add_func ("/locations", locations);
+    var matched = new FolderCase (locations);
+    TestSuite.get_root ().add (new TestCase ("locations", matched.set_up, matched.run, matched.tear_down));
     return Test.run ();
 }
